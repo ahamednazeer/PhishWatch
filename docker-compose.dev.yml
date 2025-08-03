@@ -1,0 +1,86 @@
+version: '3.8'
+
+services:
+  # FastAPI Backend Service (Development)
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: phishwatch-api-dev
+    ports:
+      - "8000:8000"
+    environment:
+      - DEBUG=true
+      - DB_PATH=/app/data/phishwatch.db
+      - PYTHONPATH=/app
+    volumes:
+      - ./api:/app:ro  # Read-only mount for security
+      - ./data:/app/data
+    networks:
+      - phishwatch-network
+    restart: unless-stopped
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Streamlit Frontend Service (Development)
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.streamlit
+    container_name: phishwatch-frontend-dev
+    ports:
+      - "8501:8501"
+    environment:
+      - API_URL=http://api:8000/api/check
+    volumes:
+      - ./st_app.py:/app/st_app.py:ro  # Read-only mount for security
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - phishwatch-network
+    restart: unless-stopped
+    command: ["streamlit", "run", "st_app.py", "--server.address", "0.0.0.0", "--server.port", "8501", "--server.headless", "true", "--server.fileWatcherType", "poll"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Development database viewer (optional)
+  adminer:
+    image: adminer
+    container_name: phishwatch-adminer
+    ports:
+      - "8080:8080"
+    networks:
+      - phishwatch-network
+    restart: unless-stopped
+    profiles:
+      - tools
+
+  # Redis for caching (optional)
+  redis:
+    image: redis:alpine
+    container_name: phishwatch-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - phishwatch-network
+    restart: unless-stopped
+    profiles:
+      - cache
+
+networks:
+  phishwatch-network:
+    driver: bridge
+
+volumes:
+  phishwatch-data:
+    driver: local

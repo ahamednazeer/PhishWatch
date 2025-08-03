@@ -1,0 +1,56 @@
+version: '3.8'
+
+services:
+  # FastAPI Backend Service
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: phishwatch-api
+    ports:
+      - "8000:8000"
+    environment:
+      - DEBUG=true
+      - DB_PATH=/app/data/phishwatch.db
+    volumes:
+      - ./data:/app/data
+    networks:
+      - phishwatch-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Streamlit Frontend Service
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.streamlit
+    container_name: phishwatch-frontend
+    ports:
+      - "8501:8501"
+    environment:
+      - API_URL=http://api:8000/api/check
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - phishwatch-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+networks:
+  phishwatch-network:
+    driver: bridge
+
+volumes:
+  phishwatch-data:
+    driver: local
